@@ -1,25 +1,27 @@
 :root {
-  --navy-950: #071426;
-  --navy-900: #0b1f3a;
-  --navy-800: #132d52;
-  --navy-700: #1e4273;
-  --green-700: #15803d;
-  --green-600: #16a34a;
-  --green-500: #22c55e;
-  --green-100: #dcfce7;
-  --yellow-400: #facc15;
-  --yellow-100: #fef9c3;
-  --red-600: #dc2626;
-  --red-100: #fee2e2;
-  --surface: #f1f5f9;
+  /* Impact VNext theme tokens */
+  --navy-950: #18191d;
+  --navy-900: #212329;
+  --navy-800: #25282f;
+  --navy-700: #17325d;
+  --green-700: #134ed3;
+  --green-600: #1d66de;
+  --green-500: #276fe5;
+  --green-100: #d6ebff;
+  --impact-red: #f5333f;
+  --yellow-400: #ecb41a;
+  --yellow-100: #fff2cf;
+  --red-600: #bf1044;
+  --red-100: #fed8e3;
+  --surface: #edf1f9;
   --card-bg: #ffffff;
-  --border: #cbd5e1;
-  --text-primary: #0b1f3a;
-  --text-secondary: #475569;
-  --radius-lg: 16px;
-  --radius-md: 12px;
-  --shadow-sm: 0 2px 8px rgba(11, 31, 58, 0.08);
-  --shadow-md: 0 6px 20px rgba(11, 31, 58, 0.14);
+  --border: #d8e2ec;
+  --text-primary: #25282f;
+  --text-secondary: #606672;
+  --radius-lg: 12px;
+  --radius-md: 8px;
+  --shadow-sm: 0 1px 4px rgba(24, 25, 29, 0.08);
+  --shadow-md: 0 4px 16px rgba(24, 25, 29, 0.14);
 }
 
 *,
@@ -34,7 +36,7 @@ body {
   padding: 0;
   background-color: var(--surface);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Mulish', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -80,8 +82,8 @@ button {
 
 .hero-badge {
   display: inline-block;
-  background: var(--yellow-400);
-  color: var(--navy-950);
+  background: var(--impact-red);
+  color: #ffffff;
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.06em;
@@ -92,6 +94,7 @@ button {
 
 .hero-header h1 {
   margin: 0 0 6px;
+  font-family: 'Sarabun', 'Mulish', sans-serif;
   font-size: 1.75rem;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -389,8 +392,8 @@ button {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--yellow-400);
-  border: 2px solid var(--green-500);
+  background: var(--impact-red);
+  border: 2px solid #ffffff;
   flex-shrink: 0;
 }
 
