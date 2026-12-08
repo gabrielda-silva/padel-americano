@@ -92,8 +92,22 @@ button {
   margin-bottom: 10px;
 }
 
+.hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.hero-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
 .hero-header h1 {
-  margin: 0 0 6px;
+  margin: 0;
   font-family: 'Sarabun', 'Mulish', sans-serif;
   font-size: 1.75rem;
   font-weight: 800;
@@ -388,12 +402,10 @@ button {
   gap: 10px;
 }
 
-.brand-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--impact-red);
-  border: 2px solid #ffffff;
+.brand-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
   flex-shrink: 0;
 }
 

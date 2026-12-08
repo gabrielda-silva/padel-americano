@@ -328,7 +328,7 @@ export function App() {
     <div className="app-shell app-shell-active">
       <header className="top-bar">
         <div className="top-bar-brand">
-          <span className="brand-dot" aria-hidden="true" />
+          <img src="./favicon.svg" alt="" className="brand-logo" aria-hidden="true" />
           <div>
             <div className="top-bar-title">Padel Americano</div>
             <div className="top-bar-meta">

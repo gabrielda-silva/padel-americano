@@ -79,7 +79,10 @@ export function SetupScreen({
     <div className="setup-container">
       <header className="hero-header">
         <div className="hero-badge">🎾 TIMED AMERICANO</div>
-        <h1>Padel Tournament</h1>
+        <div className="hero-title-row">
+          <img src="./favicon.svg" alt="" className="hero-logo" aria-hidden="true" />
+          <h1>Padel Tournament</h1>
+        </div>
         <p className="hero-subtitle">
           Fair odd-number rotation, live countdown timer &amp; instant standings — 100% offline.
         </p>
