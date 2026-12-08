@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Player, Round } from '../types/tournament';
-import { calculateStandings, formatStandingsForShare } from './leaderboard';
+import { calculateStandings, formatStandingsForShare, isRoundComplete } from './leaderboard';
 
 describe('leaderboard', () => {
   const players: Player[] = [
@@ -11,31 +11,21 @@ describe('leaderboard', () => {
     { id: 'p5', name: 'Eli' },
   ];
 
-  it('ranks by Average Points Per Game Played rather than raw Total Points', () => {
+  it('ranks by normalised average points per game, not raw total points', () => {
     const rounds: Round[] = [
       {
         roundNumber: 1,
+        isClosed: true,
         matches: [
-          {
-            courtNumber: 1,
-            teamA: ['p1', 'p2'],
-            teamB: ['p3', 'p4'],
-            scoreA: 12,
-            scoreB: 8,
-          },
+          { courtNumber: 1, teamA: ['p1', 'p2'], teamB: ['p3', 'p4'], scoreA: 12, scoreB: 8 },
         ],
         restingPlayerIds: ['p5'],
       },
       {
         roundNumber: 2,
+        isClosed: true,
         matches: [
-          {
-            courtNumber: 1,
-            teamA: ['p5', 'p3'],
-            teamB: ['p1', 'p4'],
-            scoreA: 15,
-            scoreB: 5,
-          },
+          { courtNumber: 1, teamA: ['p5', 'p3'], teamB: ['p1', 'p4'], scoreA: 15, scoreB: 5 },
         ],
         restingPlayerIds: ['p2'],
       },
@@ -43,17 +33,48 @@ describe('leaderboard', () => {
 
     const standings = calculateStandings(players, rounds);
 
-    // Eli played 1 game and scored 15 -> avg 15.00 (Rank 1)
-    // Ben played 1 game and scored 12 -> avg 12.00 (Rank 2)
-    // Carlos played 2 games and scored 8 + 15 = 23 -> avg 11.50 (Rank 3, even though highest total pts!)
-    // Ana played 2 games and scored 12 + 5 = 17 -> avg 8.50 (Rank 4)
-    // Dana played 2 games and scored 8 + 5 = 13 -> avg 6.50 (Rank 5)
+    // Normalised: R1 12-8 -> 16-10.67, R2 15-5 -> 16-5.33
+    // Eli 16 (1 game), Ben 16 (1 game), Carlos 13.33 (80/3 pts over 2), Ana 10.67, Dana 8
     expect(standings.map((s) => s.name)).toEqual(['Eli', 'Ben', 'Carlos', 'Ana', 'Dana']);
-    expect(standings[0].avgPoints).toBe(15);
+    expect(standings[0].avgPoints).toBeCloseTo(16, 10);
     expect(standings[0].sitOuts).toBe(1);
-    expect(standings[2].totalPoints).toBe(23);
     expect(standings[2].gamesPlayed).toBe(2);
-    expect(standings[2].avgPoints).toBe(11.5);
+    expect(standings[2].totalPoints).toBeCloseTo(80 / 3, 10);
+    expect(standings[2].avgPoints).toBeCloseTo(40 / 3, 10);
+  });
+
+  it('does not count sit-outs for rounds that are not complete yet', () => {
+    const rounds: Round[] = [
+      {
+        roundNumber: 1,
+        isClosed: false,
+        matches: [
+          { courtNumber: 1, teamA: ['p1', 'p2'], teamB: ['p3', 'p4'], scoreA: 16, scoreB: 4 },
+        ],
+        restingPlayerIds: ['p5'],
+      },
+    ];
+
+    const standings = calculateStandings(players, rounds);
+    expect(standings.find((s) => s.name === 'Eli')?.sitOuts).toBe(0);
+    expect(standings.find((s) => s.name === 'Ana')?.gamesPlayed).toBe(1);
+  });
+
+  it('treats a round as complete only when closed and fully scored', () => {
+    const scoredMatch = {
+      courtNumber: 1,
+      teamA: ['p1', 'p2'] as [string, string],
+      teamB: ['p3', 'p4'] as [string, string],
+      scoreA: 16,
+      scoreB: 4,
+    };
+    const unscoredMatch = { ...scoredMatch, courtNumber: 2, scoreA: null, scoreB: null };
+
+    expect(isRoundComplete({ roundNumber: 1, matches: [scoredMatch], restingPlayerIds: [], isClosed: true })).toBe(true);
+    expect(isRoundComplete({ roundNumber: 1, matches: [scoredMatch], restingPlayerIds: [] })).toBe(false);
+    expect(
+      isRoundComplete({ roundNumber: 1, matches: [scoredMatch, unscoredMatch], restingPlayerIds: [], isClosed: true }),
+    ).toBe(false);
   });
 
   it('formats a clean WhatsApp/Slack standings summary', () => {

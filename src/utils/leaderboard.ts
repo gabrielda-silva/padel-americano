@@ -1,4 +1,15 @@
 import type { Player, PlayerStanding, Round } from '../types/tournament';
+import { normalizeMatchScores } from './scoring';
+
+interface PlayerTally {
+  name: string;
+  totalPoints: number;
+  pointsAgainst: number;
+  gamesPlayed: number;
+  sitOuts: number;
+}
+
+type StandingRow = Omit<PlayerStanding, 'rank'>;
 
 export function isMatchScored(scoreA: number | null, scoreB: number | null): boolean {
   return scoreA !== null && scoreB !== null;
@@ -8,27 +19,47 @@ export function isRoundScored(round: Round): boolean {
   if (round.isPendingFinale || round.matches.length === 0) {
     return false;
   }
-  return round.matches.every((m) => isMatchScored(m.scoreA, m.scoreB));
+  return round.matches.every((match) => isMatchScored(match.scoreA, match.scoreB));
+}
+
+/** A round is complete once its timer has ended (or it was closed) and every court is scored. */
+export function isRoundComplete(round: Round): boolean {
+  return round.isClosed === true && isRoundScored(round);
 }
 
 export function countCompletedRounds(rounds: Round[]): number {
-  return rounds.filter(isRoundScored).length;
+  return rounds.filter(isRoundComplete).length;
 }
 
-export function calculateStandings(players: Player[], rounds: Round[]): PlayerStanding[] {
-  const stats = new Map<
-    string,
-    {
-      name: string;
-      totalPoints: number;
-      pointsAgainst: number;
-      gamesPlayed: number;
-      sitOuts: number;
-    }
-  >();
+/** Whole numbers as-is; normalised decimals shown to one place. */
+export function formatPoints(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
 
+function recordGame(tally: PlayerTally, pointsFor: number, pointsAgainst: number): void {
+  tally.totalPoints += pointsFor;
+  tally.pointsAgainst += pointsAgainst;
+  tally.gamesPlayed += 1;
+}
+
+function compareStandings(a: StandingRow, b: StandingRow): number {
+  if (Math.abs(b.avgPoints - a.avgPoints) > 1e-9) {
+    return b.avgPoints - a.avgPoints;
+  }
+  if (Math.abs(b.totalPoints - a.totalPoints) > 1e-9) {
+    return b.totalPoints - a.totalPoints;
+  }
+  if (b.pointDiff !== a.pointDiff) {
+    return b.pointDiff - a.pointDiff;
+  }
+  return a.name.localeCompare(b.name);
+}
+
+/** Points are normalised to TARGET_SCORE per game, so averages stay comparable across timed-out games. */
+export function calculateStandings(players: Player[], rounds: Round[]): PlayerStanding[] {
+  const tallies = new Map<string, PlayerTally>();
   for (const player of players) {
-    stats.set(player.id, {
+    tallies.set(player.id, {
       name: player.name,
       totalPoints: 0,
       pointsAgainst: 0,
@@ -40,81 +71,46 @@ export function calculateStandings(players: Player[], rounds: Round[]): PlayerSt
   for (const round of rounds) {
     if (round.isPendingFinale) continue;
 
-    let roundHasAnyScore = false;
-
     for (const match of round.matches) {
       if (!isMatchScored(match.scoreA, match.scoreB)) continue;
-      roundHasAnyScore = true;
 
-      const scoreA = match.scoreA!;
-      const scoreB = match.scoreB!;
+      const points = normalizeMatchScores(match.scoreA!, match.scoreB!);
 
       for (const id of match.teamA) {
-        const entry = stats.get(id);
-        if (entry) {
-          entry.totalPoints += scoreA;
-          entry.pointsAgainst += scoreB;
-          entry.gamesPlayed += 1;
-        }
+        const tally = tallies.get(id);
+        if (tally) recordGame(tally, points.teamA, points.teamB);
       }
-
       for (const id of match.teamB) {
-        const entry = stats.get(id);
-        if (entry) {
-          entry.totalPoints += scoreB;
-          entry.pointsAgainst += scoreA;
-          entry.gamesPlayed += 1;
-        }
+        const tally = tallies.get(id);
+        if (tally) recordGame(tally, points.teamB, points.teamA);
       }
     }
 
-    // Count sit-outs for rounds that have started/scored so live sit-out counts stay accurate
-    if (roundHasAnyScore) {
+    if (isRoundComplete(round)) {
       for (const id of round.restingPlayerIds) {
-        const entry = stats.get(id);
-        if (entry) {
-          entry.sitOuts += 1;
-        }
+        const tally = tallies.get(id);
+        if (tally) tally.sitOuts += 1;
       }
     }
   }
 
-  const rows: Omit<PlayerStanding, 'rank'>[] = players.map((player) => {
-    const entry = stats.get(player.id)!;
-    const avgPoints = entry.gamesPlayed > 0 ? entry.totalPoints / entry.gamesPlayed : 0;
+  const rows: StandingRow[] = players.map((player) => {
+    const tally = tallies.get(player.id)!;
     return {
       playerId: player.id,
-      name: entry.name,
-      totalPoints: entry.totalPoints,
-      pointsAgainst: entry.pointsAgainst,
-      pointDiff: entry.totalPoints - entry.pointsAgainst,
-      gamesPlayed: entry.gamesPlayed,
-      sitOuts: entry.sitOuts,
-      avgPoints,
+      name: tally.name,
+      totalPoints: tally.totalPoints,
+      pointsAgainst: tally.pointsAgainst,
+      pointDiff: tally.totalPoints - tally.pointsAgainst,
+      gamesPlayed: tally.gamesPlayed,
+      sitOuts: tally.sitOuts,
+      avgPoints: tally.gamesPlayed > 0 ? tally.totalPoints / tally.gamesPlayed : 0,
     };
   });
 
-  rows.sort((a, b) => {
-    // Primary: Average Points Per Game Played (descending)
-    if (Math.abs(b.avgPoints - a.avgPoints) > 1e-9) {
-      return b.avgPoints - a.avgPoints;
-    }
-    // Tie-breaker 1: Total Points (descending)
-    if (b.totalPoints !== a.totalPoints) {
-      return b.totalPoints - a.totalPoints;
-    }
-    // Tie-breaker 2: Point Differential (descending)
-    if (b.pointDiff !== a.pointDiff) {
-      return b.pointDiff - a.pointDiff;
-    }
-    // Tie-breaker 3: Alphabetical
-    return a.name.localeCompare(b.name);
-  });
+  rows.sort(compareStandings);
 
-  return rows.map((row, idx) => ({
-    ...row,
-    rank: idx + 1,
-  }));
+  return rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
 }
 
 export function formatStandingsForShare(
@@ -129,7 +125,7 @@ export function formatStandingsForShare(
   const lines = standings.map((row) => {
     const prefix = row.rank <= 3 ? medals[row.rank - 1] : `${row.rank}.`;
     const avg = row.avgPoints.toFixed(2);
-    return `${prefix} ${row.name} — ${avg} avg (${row.totalPoints} pts | ${row.gamesPlayed}G | ${row.sitOuts} rest)`;
+    return `${prefix} ${row.name} — ${avg} avg (${formatPoints(row.totalPoints)} pts | ${row.gamesPlayed}G | ${row.sitOuts} rest)`;
   });
 
   return [header, divider, ...lines].join('\n');

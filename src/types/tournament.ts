@@ -25,6 +25,8 @@ export interface Round {
   restingPlayerIds: string[];
   isFinale?: boolean;
   isPendingFinale?: boolean;
+  /** Set when the timer hits 00:00 or the host ends the round. Scores unlock only after this. */
+  isClosed?: boolean;
 }
 
 export interface TimerState {
@@ -45,7 +47,10 @@ export interface TournamentState {
   rawPlayerInput: string;
   players: Player[];
   rounds: Round[];
+  /** The round being played; its timer is the one shown. */
   currentRoundIndex: number;
+  /** The round shown on the Current Round tab. Can be a past round for corrections. */
+  viewingRoundIndex: number;
   activeTab: ActiveTab;
   timer: TimerState;
   startedAt: number | null;

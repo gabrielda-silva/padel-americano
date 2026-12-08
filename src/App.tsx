@@ -5,8 +5,19 @@ import { ResetModal } from './components/ResetModal';
 import { ScheduleView } from './components/ScheduleView';
 import { SetupScreen } from './components/SetupScreen';
 import { TimerBar } from './components/TimerBar';
-import type { ActiveTab, Player, TimerState, TournamentConfig, TournamentState } from './types/tournament';
-import { calculateStandings, countCompletedRounds } from './utils/leaderboard';
+import type {
+  ActiveTab,
+  Player,
+  Round,
+  TimerState,
+  TournamentConfig,
+  TournamentState,
+} from './types/tournament';
+import {
+  calculateStandings,
+  countCompletedRounds,
+  isRoundComplete,
+} from './utils/leaderboard';
 import {
   canUseChampionshipFinale,
   createDefaultPlayerNames,
@@ -34,6 +45,32 @@ function createInitialTimer(roundMinutes: number, isMuted = false): TimerState {
   };
 }
 
+function getRemainingMs(timer: TimerState, now: number): number {
+  if (timer.isRunning && timer.endTimestamp !== null) {
+    return Math.max(0, timer.endTimestamp - now);
+  }
+  return timer.remainingMs;
+}
+
+function freezeTimer(timer: TimerState, now: number): TimerState {
+  return {
+    ...timer,
+    remainingMs: getRemainingMs(timer, now),
+    isRunning: false,
+    endTimestamp: null,
+  };
+}
+
+function isOpenRound(round: Round | undefined): boolean {
+  return round !== undefined && !round.isPendingFinale && !round.isClosed;
+}
+
+function closeRoundAt(rounds: Round[], index: number): Round[] {
+  return rounds.map((round, roundIndex) =>
+    roundIndex === index ? { ...round, isClosed: true } : round,
+  );
+}
+
 function createInitialState(
   config: TournamentConfig = DEFAULT_CONFIG,
   rawPlayerInput: string = createDefaultPlayerNames(DEFAULT_CONFIG.playerCount).join('\n'),
@@ -46,6 +83,7 @@ function createInitialState(
     players: [],
     rounds: [],
     currentRoundIndex: 0,
+    viewingRoundIndex: 0,
     activeTab: 'round',
     timer: createInitialTimer(config.roundMinutes),
     startedAt: null,
@@ -59,7 +97,6 @@ export function App() {
   });
   const [showResetModal, setShowResetModal] = useState(false);
 
-  // Auto-persist every state change to localStorage
   useEffect(() => {
     saveTournamentState(state);
   }, [state]);
@@ -78,6 +115,8 @@ export function App() {
   );
 
   const completedRounds = useMemo(() => countCompletedRounds(state.rounds), [state.rounds]);
+
+  const currentRound = state.rounds[state.currentRoundIndex];
 
   const handleStartTournament = () => {
     const names = parsePlayerNames(state.rawPlayerInput);
@@ -104,6 +143,7 @@ export function App() {
       players,
       rounds,
       currentRoundIndex: 0,
+      viewingRoundIndex: 0,
       activeTab: 'round',
       timer: createInitialTimer(effectiveConfig.roundMinutes, state.timer.isMuted),
       startedAt: Date.now(),
@@ -121,18 +161,7 @@ export function App() {
         if (rIdx !== roundIndex) return round;
         const nextMatches = round.matches.map((match, cIdx) => {
           if (cIdx !== courtIndex) return match;
-          if (team === 'A') {
-            return {
-              ...match,
-              scoreA: score,
-              scoreB: score !== null && match.scoreB === null ? 0 : match.scoreB,
-            };
-          }
-          return {
-            ...match,
-            scoreB: score,
-            scoreA: score !== null && match.scoreA === null ? 0 : match.scoreA,
-          };
+          return team === 'A' ? { ...match, scoreA: score } : { ...match, scoreB: score };
         });
         return { ...round, matches: nextMatches };
       });
@@ -146,7 +175,7 @@ export function App() {
       const lastRound = prev.rounds[lastIdx];
       if (!lastRound || !lastRound.isFinale) return prev;
 
-      // Seed finale strictly from Rounds 1..(N-1) so re-seeding doesn't include Round N's own scores
+      // Seed from Rounds 1..(N-1) so re-seeding never uses Round N's own scores
       const preFinaleStandings = calculateStandings(prev.players, prev.rounds.slice(0, lastIdx));
       const seededFinale = generateFinaleRound(
         lastRound.roundNumber,
@@ -161,28 +190,43 @@ export function App() {
     });
   };
 
-  const handleSelectRound = (index: number, switchToRoundTab = false) => {
+  const handleEndRound = () => {
+    setState((prev) => {
+      const round = prev.rounds[prev.currentRoundIndex];
+      if (!isOpenRound(round)) return prev;
+      return {
+        ...prev,
+        rounds: closeRoundAt(prev.rounds, prev.currentRoundIndex),
+        timer: freezeTimer(prev.timer, Date.now()),
+      };
+    });
+  };
+
+  const handleViewRound = (index: number, switchToRoundTab = false) => {
     setState((prev) => ({
       ...prev,
-      currentRoundIndex: Math.max(0, Math.min(prev.rounds.length - 1, index)),
+      viewingRoundIndex: Math.max(0, Math.min(prev.currentRoundIndex, index)),
       activeTab: switchToRoundTab ? 'round' : prev.activeTab,
     }));
   };
 
   const handleNextRound = () => {
     setState((prev) => {
-      const nextIdx = Math.min(prev.rounds.length - 1, prev.currentRoundIndex + 1);
+      const isLastRound = prev.currentRoundIndex >= prev.rounds.length - 1;
+      if (isLastRound || !isRoundComplete(prev.rounds[prev.currentRoundIndex])) return prev;
+      const nextIndex = prev.currentRoundIndex + 1;
       return {
         ...prev,
-        currentRoundIndex: nextIdx,
+        currentRoundIndex: nextIndex,
+        viewingRoundIndex: nextIndex,
         timer: createInitialTimer(prev.config.roundMinutes, prev.timer.isMuted),
       };
     });
   };
 
-  // Timer actions
   const handleTimerStart = () => {
     setState((prev) => {
+      if (prev.rounds[prev.currentRoundIndex]?.isClosed) return prev;
       const baseRemaining =
         prev.timer.remainingMs <= 0 ? prev.timer.durationMs : prev.timer.remainingMs;
       return {
@@ -199,21 +243,10 @@ export function App() {
   };
 
   const handleTimerPause = () => {
-    setState((prev) => {
-      const remaining =
-        prev.timer.isRunning && prev.timer.endTimestamp !== null
-          ? Math.max(0, prev.timer.endTimestamp - Date.now())
-          : prev.timer.remainingMs;
-      return {
-        ...prev,
-        timer: {
-          ...prev.timer,
-          remainingMs: remaining,
-          isRunning: false,
-          endTimestamp: null,
-        },
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      timer: freezeTimer(prev.timer, Date.now()),
+    }));
   };
 
   const handleTimerReset = () => {
@@ -233,17 +266,24 @@ export function App() {
     }));
   };
 
+  // Timer hitting 00:00 also closes the round, so scores can be entered
   const handleTimerFinish = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      timer: {
-        ...prev.timer,
-        remainingMs: 0,
-        isRunning: false,
-        endTimestamp: null,
-        hasFinished: true,
-      },
-    }));
+    setState((prev) => {
+      const round = prev.rounds[prev.currentRoundIndex];
+      return {
+        ...prev,
+        rounds: isOpenRound(round)
+          ? closeRoundAt(prev.rounds, prev.currentRoundIndex)
+          : prev.rounds,
+        timer: {
+          ...prev.timer,
+          remainingMs: 0,
+          isRunning: false,
+          endTimestamp: null,
+          hasFinished: true,
+        },
+      };
+    });
   }, []);
 
   const handleDismissAlert = () => {
@@ -309,6 +349,7 @@ export function App() {
       <main className="main-content">
         <TimerBar
           timer={state.timer}
+          isRoundClosed={Boolean(currentRound?.isClosed)}
           onStart={handleTimerStart}
           onPause={handleTimerPause}
           onReset={handleTimerReset}
@@ -321,10 +362,12 @@ export function App() {
           <CurrentRoundView
             rounds={state.rounds}
             currentRoundIndex={state.currentRoundIndex}
+            viewingRoundIndex={state.viewingRoundIndex}
             playersById={playersById}
-            onSelectRound={(idx) => handleSelectRound(idx)}
+            onViewRound={(index) => handleViewRound(index)}
             onUpdateScore={handleUpdateScore}
             onGenerateFinale={handleGenerateFinale}
+            onEndRound={handleEndRound}
             onNextRound={handleNextRound}
           />
         )}
@@ -334,7 +377,7 @@ export function App() {
             rounds={state.rounds}
             currentRoundIndex={state.currentRoundIndex}
             playersById={playersById}
-            onSelectRound={(idx) => handleSelectRound(idx, true)}
+            onSelectRound={(idx) => handleViewRound(idx, true)}
           />
         )}
 

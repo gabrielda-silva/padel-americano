@@ -1209,3 +1209,64 @@ button {
   gap: 10px;
   margin-top: 4px;
 }
+
+/* Round flow: scores locked until round ends, advance gated on complete scores */
+.btn-timer:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.score-stepper.is-disabled {
+  opacity: 0.45;
+}
+
+.btn-score-step:disabled,
+.score-input:disabled {
+  cursor: not-allowed;
+}
+
+.btn-end-round {
+  width: 100%;
+  min-height: 54px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--yellow-400);
+  color: var(--navy-950);
+  font-size: 1.05rem;
+  font-weight: 900;
+  padding: 12px 18px;
+  box-shadow: 0 4px 12px rgba(250, 204, 21, 0.35);
+}
+
+.round-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.score-warning {
+  background: var(--red-100);
+  color: var(--red-600);
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 8px 14px;
+}
+
+.score-hint {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0 14px 10px;
+}
+
+.btn-next-round:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.schedule-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

@@ -1,7 +1,7 @@
 import type { TournamentState } from '../types/tournament';
 
 const STORAGE_KEY = 'padel-americano:state:v1';
-export const STATE_VERSION = 1;
+export const STATE_VERSION = 2;
 
 export function saveTournamentState(state: TournamentState): void {
   try {

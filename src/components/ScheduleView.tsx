@@ -1,5 +1,6 @@
 import type { Player, Round } from '../types/tournament';
-import { isMatchScored, isRoundScored } from '../utils/leaderboard';
+import { isMatchScored, isRoundComplete } from '../utils/leaderboard';
+import { TARGET_SCORE } from '../utils/scoring';
 
 interface ScheduleViewProps {
   rounds: Round[];
@@ -20,18 +21,20 @@ export function ScheduleView({
     <div className="schedule-view">
       <div className="section-heading-row">
         <h2>Full Schedule</h2>
-        <span className="section-hint">Tap any round to jump &amp; edit scores</span>
+        <span className="section-hint">Tap a played round to correct its scores</span>
       </div>
 
       <div className="schedule-list">
         {rounds.map((round, idx) => {
-          const complete = isRoundScored(round);
+          const complete = isRoundComplete(round);
           const isCurrent = idx === currentRoundIndex;
+          const isUpcoming = idx > currentRoundIndex;
 
           return (
             <button
               key={round.roundNumber}
               type="button"
+              disabled={isUpcoming}
               className={`schedule-card ${isCurrent ? 'schedule-card-current' : ''} ${
                 complete ? 'schedule-card-complete' : ''
               }`}
@@ -47,7 +50,9 @@ export function ScheduleView({
                     : complete
                       ? '✓ Scored'
                       : isCurrent
-                        ? 'Current'
+                        ? round.isClosed
+                          ? 'Enter Scores'
+                          : 'In Play'
                         : 'Upcoming'}
                 </span>
               </div>
@@ -60,6 +65,8 @@ export function ScheduleView({
                 <div className="schedule-matches">
                   {round.matches.map((match) => {
                     const scored = isMatchScored(match.scoreA, match.scoreB);
+                    const timedOut =
+                      scored && Math.max(match.scoreA!, match.scoreB!) < TARGET_SCORE;
                     return (
                       <div key={match.courtNumber} className="schedule-match-row">
                         <span className="schedule-court-tag">C{match.courtNumber}</span>
@@ -74,6 +81,7 @@ export function ScheduleView({
                         </span>
                         <span className="schedule-score">
                           {scored ? `${match.scoreA} – ${match.scoreB}` : '—'}
+                          {timedOut && <span className="schedule-timeout" title="Cut short by timer"> ⏱</span>}
                         </span>
                       </div>
                     );

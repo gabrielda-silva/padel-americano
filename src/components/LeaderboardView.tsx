@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { PlayerStanding } from '../types/tournament';
-import { formatStandingsForShare } from '../utils/leaderboard';
+import { formatPoints, formatStandingsForShare } from '../utils/leaderboard';
 
 interface LeaderboardViewProps {
   standings: PlayerStanding[];
@@ -74,7 +74,7 @@ export function LeaderboardView({
                     <span className="player-name-cell">{row.name}</span>
                   </td>
                   <td className="col-num col-avg">{row.avgPoints.toFixed(2)}</td>
-                  <td className="col-num">{row.totalPoints}</td>
+                  <td className="col-num">{formatPoints(row.totalPoints)}</td>
                   <td className="col-num">{row.gamesPlayed}</td>
                   <td className="col-num">{row.sitOuts}</td>
                 </tr>
@@ -83,7 +83,7 @@ export function LeaderboardView({
           </table>
         </div>
         <p className="leaderboard-footnote">
-          Tie-breakers: Total Points → Point Differential → Name.
+          Games cut short by the timer are scaled so the higher score counts as 16. Tie-breakers: Total Points → Point Differential → Name.
         </p>
       </section>
 

@@ -10,6 +10,7 @@ interface TimerBarProps {
   onToggleMute: () => void;
   onFinish: () => void;
   onDismissAlert: () => void;
+  isRoundClosed: boolean;
 }
 
 function formatClock(ms: number): string {
@@ -28,6 +29,7 @@ export function TimerBar({
   onToggleMute,
   onFinish,
   onDismissAlert,
+  isRoundClosed,
 }: TimerBarProps) {
   const [displayMs, setDisplayMs] = useState<number>(() => {
     if (timer.isRunning && timer.endTimestamp !== null) {
@@ -107,7 +109,13 @@ export function TimerBar({
 
       <div className="timer-top-row">
         <span className="timer-label">
-          {timer.isRunning ? '● LIVE ROUND TIMER' : timer.hasFinished ? 'ROUND COMPLETE' : 'ROUND TIMER'}
+          {timer.isRunning
+            ? '● LIVE ROUND TIMER'
+            : isRoundClosed
+              ? 'ROUND ENDED'
+              : timer.hasFinished
+                ? 'ROUND COMPLETE'
+                : 'ROUND TIMER'}
         </span>
         <div className="timer-sound-controls">
           <button
@@ -147,6 +155,7 @@ export function TimerBar({
           <button
             type="button"
             className="btn-timer btn-timer-start"
+            disabled={isRoundClosed}
             onClick={() => {
               unlockAudio();
               onStart();

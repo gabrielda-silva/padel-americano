@@ -1,11 +1,13 @@
 import type { Player, Round } from '../types/tournament';
-import { isMatchScored, isRoundScored } from '../utils/leaderboard';
+import { isMatchScored, isRoundComplete } from '../utils/leaderboard';
+import { isValidMatchScore, TARGET_SCORE } from '../utils/scoring';
 
 interface CurrentRoundViewProps {
   rounds: Round[];
   currentRoundIndex: number;
+  viewingRoundIndex: number;
   playersById: Map<string, Player>;
-  onSelectRound: (index: number) => void;
+  onViewRound: (index: number) => void;
   onUpdateScore: (
     roundIndex: number,
     courtIndex: number,
@@ -13,23 +15,26 @@ interface CurrentRoundViewProps {
     score: number | null,
   ) => void;
   onGenerateFinale: () => void;
+  onEndRound: () => void;
   onNextRound: () => void;
 }
 
 interface ScoreStepperProps {
   label: string;
   value: number | null;
+  disabled: boolean;
   onChange: (next: number | null) => void;
 }
 
-function ScoreStepper({ label, value, onChange }: ScoreStepperProps) {
+function ScoreStepper({ label, value, disabled, onChange }: ScoreStepperProps) {
   const numeric = value ?? 0;
 
   return (
-    <div className="score-stepper">
+    <div className={`score-stepper ${disabled ? 'is-disabled' : ''}`}>
       <button
         type="button"
         className="btn-score-step"
+        disabled={disabled}
         onClick={() => onChange(Math.max(0, numeric - 1))}
         aria-label={`Decrease score for ${label}`}
       >
@@ -39,7 +44,8 @@ function ScoreStepper({ label, value, onChange }: ScoreStepperProps) {
         type="number"
         inputMode="numeric"
         min={0}
-        max={99}
+        max={TARGET_SCORE}
+        disabled={disabled}
         className="score-input"
         aria-label={`Score for ${label}`}
         placeholder="0"
@@ -52,14 +58,15 @@ function ScoreStepper({ label, value, onChange }: ScoreStepperProps) {
           }
           const parsed = parseInt(raw, 10);
           if (!Number.isNaN(parsed)) {
-            onChange(Math.max(0, Math.min(99, parsed)));
+            onChange(Math.max(0, Math.min(TARGET_SCORE, parsed)));
           }
         }}
       />
       <button
         type="button"
         className="btn-score-step btn-score-plus"
-        onClick={() => onChange(Math.min(99, value === null ? 1 : numeric + 1))}
+        disabled={disabled}
+        onClick={() => onChange(Math.min(TARGET_SCORE, value === null ? 1 : numeric + 1))}
         aria-label={`Increase score for ${label}`}
       >
         +
@@ -71,21 +78,34 @@ function ScoreStepper({ label, value, onChange }: ScoreStepperProps) {
 export function CurrentRoundView({
   rounds,
   currentRoundIndex,
+  viewingRoundIndex,
   playersById,
-  onSelectRound,
+  onViewRound,
   onUpdateScore,
   onGenerateFinale,
+  onEndRound,
   onNextRound,
 }: CurrentRoundViewProps) {
-  const round = rounds[currentRoundIndex];
+  const round = rounds[viewingRoundIndex];
   if (!round) return null;
 
   const getName = (id: string) => playersById.get(id)?.name ?? id;
-  const roundComplete = isRoundScored(round);
-  const isLastRound = currentRoundIndex === rounds.length - 1;
-  const allPreviousRoundsScored = rounds
-    .slice(0, currentRoundIndex)
-    .every((r) => isRoundScored(r));
+  const isPlayingRound = viewingRoundIndex === currentRoundIndex;
+  const isLastRound = viewingRoundIndex === rounds.length - 1;
+  const roundComplete = isRoundComplete(round);
+  const scoresUnlocked = round.isClosed === true && !round.isPendingFinale;
+  const canEndRound = isPlayingRound && !round.isClosed && !round.isPendingFinale;
+  const canAdvance = isPlayingRound && roundComplete && !isLastRound;
+  const canViewNext = viewingRoundIndex < currentRoundIndex;
+  const isTournamentComplete = isPlayingRound && isLastRound && roundComplete;
+
+  const statusText = round.isPendingFinale
+    ? 'Awaiting Standings'
+    : !round.isClosed
+      ? 'In Play'
+      : roundComplete
+        ? '✓ Scores Saved'
+        : 'Enter Scores';
 
   return (
     <div className="round-view">
@@ -93,8 +113,8 @@ export function CurrentRoundView({
         <button
           type="button"
           className="btn-round-arrow"
-          disabled={currentRoundIndex === 0}
-          onClick={() => onSelectRound(currentRoundIndex - 1)}
+          disabled={viewingRoundIndex === 0}
+          onClick={() => onViewRound(viewingRoundIndex - 1)}
           aria-label="Previous round"
         >
           ←
@@ -105,24 +125,26 @@ export function CurrentRoundView({
             {round.isFinale ? '🏆 FINALE' : `ROUND ${round.roundNumber} OF ${rounds.length}`}
           </span>
           <span className={`round-status ${roundComplete ? 'status-done' : 'status-open'}`}>
-            {round.isPendingFinale
-              ? 'Awaiting Standings'
-              : roundComplete
-                ? '✓ Scores Saved'
-                : 'Enter Scores'}
+            {statusText}
           </span>
         </div>
 
         <button
           type="button"
           className="btn-round-arrow"
-          disabled={isLastRound}
-          onClick={() => onSelectRound(currentRoundIndex + 1)}
+          disabled={!canViewNext}
+          onClick={() => onViewRound(viewingRoundIndex + 1)}
           aria-label="Next round"
         >
           →
         </button>
       </div>
+
+      {!isPlayingRound && (
+        <div className="info-note">
+          Viewing a past round. You can correct its scores here.
+        </div>
+      )}
 
       {round.isPendingFinale ? (
         <section className="card finale-card">
@@ -135,12 +157,6 @@ export function CurrentRoundView({
             <br />
             <strong>Court 2:</strong> 5th &amp; 8th vs 6th &amp; 7th
           </p>
-          {!allPreviousRoundsScored && (
-            <div className="info-note">
-              Tip: Finish entering scores for Rounds 1–{round.roundNumber - 1} first for accurate
-              seeding (you can still generate now if needed).
-            </div>
-          )}
           <button type="button" className="btn-primary" onClick={onGenerateFinale}>
             Generate Finale Matchups
           </button>
@@ -150,22 +166,33 @@ export function CurrentRoundView({
           {round.isFinale && (
             <div className="finale-banner">
               <span>🏆 Championship Finale seeded from live standings</span>
-              <button type="button" className="btn-reseed" onClick={onGenerateFinale}>
-                Re-seed
-              </button>
+              {!round.isClosed && (
+                <button type="button" className="btn-reseed" onClick={onGenerateFinale}>
+                  Re-seed
+                </button>
+              )}
             </div>
+          )}
+
+          {!scoresUnlocked && (
+            <p className="round-hint">
+              Scores unlock when the timer hits 00:00 or you tap End Round.
+            </p>
           )}
 
           <div className="courts-list">
             {round.matches.map((match, courtIdx) => {
               const scored = isMatchScored(match.scoreA, match.scoreB);
+              const scoreError =
+                scored && !isValidMatchScore(match.scoreA!, match.scoreB!);
+              const partiallyScored = !scored && (match.scoreA !== null || match.scoreB !== null);
               const teamAWins = scored && match.scoreA! > match.scoreB!;
               const teamBWins = scored && match.scoreB! > match.scoreA!;
 
               return (
                 <section
                   key={match.courtNumber}
-                  className={`court-card ${scored ? 'court-card-scored' : ''}`}
+                  className={`court-card ${scored && !scoreError ? 'court-card-scored' : ''}`}
                 >
                   <div className="court-header">
                     <span className="court-title">
@@ -173,7 +200,9 @@ export function CurrentRoundView({
                         ? '🏆 COURT 1 — CHAMPIONSHIP'
                         : `COURT ${match.courtNumber}`}
                     </span>
-                    <span className="court-pill">{scored ? 'Scored' : 'In Play'}</span>
+                    <span className="court-pill">
+                      {scored ? 'Scored' : scoresUnlocked ? 'Enter Score' : 'In Play'}
+                    </span>
                   </div>
 
                   <div className="matchup-body">
@@ -189,7 +218,8 @@ export function CurrentRoundView({
                       <ScoreStepper
                         label={`Court ${match.courtNumber} Team A`}
                         value={match.scoreA}
-                        onChange={(val) => onUpdateScore(currentRoundIndex, courtIdx, 'A', val)}
+                        disabled={!scoresUnlocked}
+                        onChange={(val) => onUpdateScore(viewingRoundIndex, courtIdx, 'A', val)}
                       />
                     </div>
 
@@ -209,10 +239,20 @@ export function CurrentRoundView({
                       <ScoreStepper
                         label={`Court ${match.courtNumber} Team B`}
                         value={match.scoreB}
-                        onChange={(val) => onUpdateScore(currentRoundIndex, courtIdx, 'B', val)}
+                        disabled={!scoresUnlocked}
+                        onChange={(val) => onUpdateScore(viewingRoundIndex, courtIdx, 'B', val)}
                       />
                     </div>
                   </div>
+
+                  {scoreError && (
+                    <div className="score-warning" role="alert">
+                      Both teams can&apos;t reach {TARGET_SCORE}. One team must be {TARGET_SCORE}, and the other below {TARGET_SCORE}.
+                    </div>
+                  )}
+                  {partiallyScored && (
+                    <div className="score-hint">Enter both scores to finish this court.</div>
+                  )}
                 </section>
               );
             })}
@@ -231,16 +271,29 @@ export function CurrentRoundView({
             </section>
           )}
 
-          {!isLastRound && (
+          {canEndRound && (
+            <button type="button" className="btn-end-round" onClick={onEndRound}>
+              ⏹ End Round &amp; Enter Scores
+            </button>
+          )}
+
+          {isPlayingRound && !isLastRound && (
             <button
               type="button"
-              className={`btn-next-round ${roundComplete ? 'btn-primary' : 'btn-secondary'}`}
+              className={`btn-next-round ${canAdvance ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={!canAdvance}
               onClick={onNextRound}
             >
-              {roundComplete
+              {canAdvance
                 ? `Advance to Round ${round.roundNumber + 1} →`
-                : `Go to Round ${round.roundNumber + 1} →`}
+                : 'Enter all scores to advance'}
             </button>
+          )}
+
+          {isTournamentComplete && (
+            <div className="info-note">
+              Tournament complete. Check the Leaderboard and share the final standings.
+            </div>
           )}
         </>
       )}
